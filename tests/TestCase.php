@@ -38,6 +38,7 @@ abstract class TestCase extends OrchestraTestCase
     protected static array $fixtures = [
         'landscape' => [1600, 900],
         'square' => [800, 800],
+        'small' => [624, 390],
     ];
 
     protected function setUp(): void
@@ -63,7 +64,7 @@ abstract class TestCase extends OrchestraTestCase
         // Now register assets with their meta
         $container = AssetContainer::findByHandle('test');
         foreach (static::$fixtures as $name => [$width, $height]) {
-            $asset = (new Asset())
+            $asset = (new Asset)
                 ->container($container)
                 ->path("{$name}.jpg");
 

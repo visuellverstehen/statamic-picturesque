@@ -3,6 +3,7 @@
 namespace VV\Picturesque\Tags;
 
 use Statamic\Facades\Asset;
+use Statamic\Fields\Value;
 use Statamic\Tags\Tags;
 use VV\Picturesque\Picturesque;
 
@@ -65,9 +66,15 @@ class Picture extends Tags
 
     protected function handleAltText(Picturesque &$picture)
     {
+        $alt = $this->params->get('alt');
+
+        if ($alt instanceof Value) {
+            $alt = $alt->value();
+        }
+
         // if no param is set, the asset will be checked for an alt text
-        if ($alt = $this->params->get('alt')) {
-            $picture->alt($alt);
+        if (! is_null($alt)) {
+            $picture->alt((string) $alt);
         }
     }
 

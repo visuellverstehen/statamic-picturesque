@@ -30,7 +30,7 @@ Takes width and (optionally) ratio through the `size` attribute, with values sep
         [img-url]?fm=webp&amp;fit=crop&amp;w=300&amp;h=200&amp;s=[…] 1x,
         [img-url]?fm=webp&amp;fit=crop&amp;w=600&amp;h=400&amp;s=[…] 2x
     " width="300" height="200">
-    <img src="[img-url]?w=300&amp;fit=crop&amp;s=[…]" loading="lazy" width="300" height="200">
+    <img src="[img-url]?w=300&amp;h=200&amp;fit=crop&amp;s=[…]" loading="lazy" width="300" height="200">
 </picture>
 ```
 
@@ -56,7 +56,7 @@ Takes width and ratio through breakpoint-specific attributes, with values separa
         [img-url]?fm=webp&amp;fit=crop&amp;w=300&amp;h=200&amp;s=[…] 1x,
         [img-url]?fm=webp&amp;fit=crop&amp;w=600&amp;h=400&amp;s=[…] 2x
     " width="300" height="200">
-    <img src="[img-url]?w=300&amp;fit=crop&amp;s=[…]" loading="lazy" width="300" height="200">
+    <img src="[img-url]?w=300&amp;h=200&amp;fit=crop&amp;s=[…]" loading="lazy" width="300" height="200">
 </picture>
 ```
 
@@ -85,7 +85,7 @@ Takes width, ratio and sizes through breakpoint-specific attributes, with values
         [img-url]?fm=webp&amp;fit=crop&amp;w=450&amp;h=300&amp;s=[…] 450w,
         [img-url]?fm=webp&amp;fit=crop&amp;w=600&amp;h=400&amp;s=[…] 600w
     " sizes="100vw" width="300" height="200">
-    <img src="[img-url]?w=300&amp;fit=crop&amp;s=[…]" loading="lazy" width="300" height="200">
+    <img src="[img-url]?w=300&amp;h=200&amp;fit=crop&amp;s=[…]" loading="lazy" width="300" height="200">
 </picture>
 ```
 
@@ -146,7 +146,7 @@ Each width becomes its own srcset candidate (still multiplied by the configured 
         [img-url]?fm=webp&amp;fit=crop&amp;w=1350&amp;h=900&amp;s=[…] 1350w,
         [img-url]?fm=webp&amp;fit=crop&amp;w=1800&amp;h=1200&amp;s=[…] 1800w
     " sizes="100vw" width="300" height="200">
-    <img src="[img-url]?w=300&amp;fit=crop&amp;s=[…]" loading="lazy" width="300" height="200">
+    <img src="[img-url]?w=300&amp;h=200&amp;fit=crop&amp;s=[…]" loading="lazy" width="300" height="200">
 </picture>
 ```
 
@@ -155,6 +155,18 @@ Please note:
 - All candidates of a source share **one aspect ratio** (the second pipe segment, or `auto`). A srcset must contain the same image at different resolutions, so explicit `WIDTHxHEIGHT` values are not allowed in comma-separated lists. Use the ratio segment instead: `300,600 | 3:1 | 100vw` rather than `300x100,600x200`.
 - The first value is used for the `width` and `height` attributes of the generated elements.
 - This works for breakpoint attributes as well: `{{ picture:img default="300,600 | auto | 100vw" md="600,1200 | auto | 80vw" }}`
+
+#### Small originals
+
+Picturesque never enlarges an image, because that only adds file size. Sources stop at the size of the original (or of the crop):
+
+- An original that is 600px wide with `size="480 | auto | 100vw"` gets sources for `480w` and `600w` instead of `480w`, `720w` and `960w`.
+- Without `sizes` the last source gets its real density, e. g. `1.25x` instead of `2x`.
+- If the original is smaller than the requested size, the `width` and `height` attributes shrink as well.
+
+If an image has to fill more space than that, stretch it with CSS or upload a larger one.
+
+This applies to the fit modes `crop`, `crop_focal`, `cover`, `contain` and `max`. Modes that fill a canvas (`fill`, `fill-max`, `stretch`) always return the requested size.
 
 #### Format/filetypes
 
@@ -220,7 +232,7 @@ Results in:
     },
     "img": {
         "alt": "Alt text provided by img asset.",
-        "src": "[img-url]?w=300&fit=crop&s=[…]",
+        "src": "[img-url]?w=300&h=200&fit=crop&s=[…]",
         "loading": "lazy",
         "width": "300",
         "height": "200"
@@ -235,6 +247,9 @@ To pass on some additional data to the generated `img` element, the following at
 #### Alt text
 The tag by default checks the source asset for an alt text. You can overwrite the alt text like this:  
 `{{ picture:img size="300x200" alt="I wish everyone would care about alt texts." }}`   
+
+For a decorative image pass an empty alt text, so that screen readers skip it:  
+`{{ picture:img size="300x200" alt="" }}`   
 
 #### CSS classes
 To attach css classes to the img element, use this:  
