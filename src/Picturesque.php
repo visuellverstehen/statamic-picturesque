@@ -708,10 +708,10 @@ class Picturesque
         $this->evaluateFiletype();
 
         if (! $context) {
-            $context = new Context();
+            $context = new Context;
         }
 
-        $this->glide = new Glide();
+        $this->glide = new Glide;
         $this->glide->method = 'index';
         $this->glide->tag = 'glide:index';
         $this->glide->isPair = false;
