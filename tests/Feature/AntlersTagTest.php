@@ -206,3 +206,22 @@ it('renders an empty alt attribute when no alt text is provided', function () {
 
     expect($html)->toContain("alt=''");
 });
+
+it('uses the alt text of the asset unless there is another one', function (string $params, string $expected) {
+    $this->assets['landscape']->set('alt', 'From the asset');
+
+    $html = antlers($this->antlers, "{{ picture:img size=\"300x200\" {$params} }}", [
+        'img' => $this->assets['landscape'],
+        'caption' => 'From a field',
+        'never_filled' => null,
+    ]);
+
+    expect($html)->toContain("alt='{$expected}'");
+})->with([
+    'no param' => ['', 'From the asset'],
+    'text' => ['alt="Custom"', 'Custom'],
+    'field' => [':alt="caption"', 'From a field'],
+    'field without a value' => [':alt="never_filled"', 'From the asset'],
+    'unknown field' => [':alt="unknown"', 'From the asset'],
+    'explicitly empty' => ['alt=""', ''],
+]);

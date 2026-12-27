@@ -143,7 +143,7 @@ class Picturesque
             // non-breakpoint based image with `size` attribute
             if ($size = (string) $this->breakpoints->get('default')) {
                 foreach ($this->filetypes() as $filetype) {
-                    $this->data['sources']['default/' . $filetype] = $this->makeSource($this->parseParam($size), $filetype);
+                    $this->data['sources']['default/' . $filetype] = $this->makeSource($size, $filetype);
                 }
             }
         }
@@ -184,7 +184,7 @@ class Picturesque
         $output = '<picture';
 
         if (! empty($this->data['wrapperClass'])) {
-            $output .= " class='{$this->data['wrapperClass']}'";
+            $output .= " class='{$this->escape($this->data['wrapperClass'])}'";
         }
 
         $output .= '>';
@@ -194,9 +194,9 @@ class Picturesque
             $sourcetag = '<source';
 
             $sourcetag .= " type='{$source['type']}'";
-            $sourcetag .= array_key_exists('media', $source) ? " media='{$source['media']}'" : '';
-            $sourcetag .= " srcset='{$source['srcset']}'";
-            $sourcetag .= array_key_exists('sizes', $source) ? " sizes='{$source['sizes']}'" : '';
+            $sourcetag .= array_key_exists('media', $source) ? " media='{$this->escape($source['media'])}'" : '';
+            $sourcetag .= " srcset='{$this->escape($source['srcset'])}'";
+            $sourcetag .= array_key_exists('sizes', $source) ? " sizes='{$this->escape($source['sizes'])}'" : '';
             $sourcetag .= array_key_exists('width', $source) ? " width='{$source['width']}'" : '';
             $sourcetag .= array_key_exists('height', $source) ? " height='{$source['height']}'" : '';
 
@@ -206,13 +206,13 @@ class Picturesque
 
         // img tag
         $img = $this->data['img'];
-        $output .= "<img src='{$img['src']}'";
-        $output .= sprintf(" alt='%s'", $img['alt'] ?: '');
-        $output .= empty($img['class']) ? '' : " class='{$img['class']}'";
+        $output .= "<img src='{$this->escape($img['src'])}'";
+        $output .= " alt='{$this->escape($img['alt'])}'";
+        $output .= empty($img['class']) ? '' : " class='{$this->escape($img['class'])}'";
         $output .= empty($img['loading']) ? '' : " loading='{$img['loading']}'";
         $output .= empty($img['width']) ? '' : " width='{$img['width']}'";
         $output .= empty($img['height']) ? '' : " height='{$img['height']}'";
-        $output .= empty($img['style']) ? '' : " style='{$img['style']}'";
+        $output .= empty($img['style']) ? '' : " style='{$this->escape($img['style'])}'";
         $output .= '>';
 
         $output .= '</picture>';
@@ -326,8 +326,8 @@ class Picturesque
 
     private function makeAlt(): string
     {
-        if (($alt = $this->options->get('alt')) ||
-            ($alt = $this->getAsset()->data()->get('alt'))) {
+        // An explicitly empty alt text marks the image as decorative, so only `null` falls back to the asset.
+        if ($alt = $this->options->get('alt') ?? $this->getAsset()->data()->get('alt')) {
             $alt = strip_tags($alt);
 
             if (config('picturesque.alt_fullstop')) {
@@ -373,10 +373,7 @@ class Picturesque
             $img['src'] = $this->getAsset()->url();
         } else {
             // Build params with custom glide params first, then required params
-            $params = array_merge(
-                $this->glideParams,
-                ['width' => $this->smallestSrc()]
-            );
+            $params = array_merge($this->glideParams, $this->fallbackSize());
 
             // Only set default fit if not provided in custom params
             if (! array_key_exists('fit', $this->glideParams)) {
@@ -406,20 +403,17 @@ class Picturesque
         // width and height
         if ($this->breakpoints->has('default')) {
             // Use processed dimensions from default breakpoint
-            $defaultConfig = $this->breakpoints->get('default');
-            $parsed = $this->parseParam($defaultConfig);
+            $source = $this->sourceData($this->breakpoints->get('default'))['srcset'][0];
 
-            if (isset($parsed['srcset'][0])) {
-                $img['width'] = (int) round($parsed['srcset'][0]['width']);
-                $img['height'] = (int) round($parsed['srcset'][0]['height']);
-            }
+            $img['width'] = (int) round($source['width']);
+            $img['height'] = (int) round($source['height']);
         } else {
-            // Calculate dimensions based on smallestSrc width to match actual processed image
+            // Calculate dimensions based on the fallback width to match actual processed image
             $originalWidth = $this->getAsset()->width();
             $originalHeight = $this->getAsset()->height();
 
             if ($originalWidth && $originalHeight) {
-                $processedWidth = $this->smallestSrc();
+                $processedWidth = $this->fallbackSize()['width'];
                 $aspectRatio = $originalHeight / $originalWidth;
                 $processedHeight = $processedWidth * $aspectRatio;
 
@@ -431,12 +425,9 @@ class Picturesque
         return $img;
     }
 
-    private function makeSource(array|string $sourceData, string $format, ?string $breakpoint = null): array
+    private function makeSource(string $params, string $format, ?string $breakpoint = null): array
     {
-        if (! is_array($sourceData)) {
-            $sourceData = $this->parseParam($sourceData);
-        }
-
+        $sourceData = $this->sourceData($params);
         $source = [];
 
         // type
@@ -508,57 +499,78 @@ class Picturesque
             $glideOptions['fit'] = config('picturesque.default_glide_fit');
         }
 
-        $sources = [];
+        $hasSizes = (bool) $sourceData['sizes'];
+        $factors = config($hasSizes ? 'picturesque.size_multipliers' : 'picturesque.dpr');
 
-        foreach ($sourceData['srcset'] as $source) {
-            // with sizes
-            if ($sourceData['sizes']) {
-                $sources = array_merge(
-                    $sources,
-                    collect(config('picturesque.size_multipliers'))
-                        ->map(function ($multiplier) use ($source) {
-                            return [
-                                'width' => ((float) $source['width']) * $multiplier,
-                                'height' => ((float) $source['height']) * $multiplier,
-                            ];
-                        })
-                        ->unique()
-                        ->transform(function ($sizes) use ($glideOptions) {
-                            $options = array_merge($glideOptions, $sizes);
+        return collect($sourceData['srcset'])
+            ->flatMap(fn ($source) => $this->makeCandidates($source, $factors, $hasSizes))
+            // remove duplicate descriptors
+            // (e. g. "300,600" with multipliers 1 and 2 both produce a 600w source)
+            ->unique('descriptor')
+            ->map(function ($candidate) use ($glideOptions) {
+                $options = array_merge($glideOptions, [
+                    'width' => $candidate['width'],
+                    'height' => $candidate['height'],
+                ]);
 
-                            return "{$this->makeGlideUrl($options)} {$sizes['width']}w";
-                        })
-                        ->toArray()
-                );
-            }
-            // with dpr
-            else {
-                $sources = array_merge(
-                    $sources,
-                    collect(config('picturesque.dpr'))
-                        ->mapWithKeys(function ($dpr) use ($source) {
-                            return [$dpr => [
-                                'width' => ((float) $source['width']) * $dpr,
-                                'height' => ((float) $source['height']) * $dpr,
-                            ]];
-                        })
-                        ->unique()
-                        ->transform(function ($sizes, $dpr) use ($glideOptions) {
-                            $options = array_merge($glideOptions, $sizes);
+                return "{$this->makeGlideUrl($options)} {$candidate['descriptor']}";
+            })
+            ->implode(',');
+    }
 
-                            return "{$this->makeGlideUrl($options)} {$dpr}x";
-                        })
-                        ->values()
-                        ->toArray()
-                );
-            }
+    /**
+     * Multiplies a size with every factor, but only as far as the original image allows.
+     * A 2x candidate of an image that is too small becomes the largest possible one, e. g. 1.3x.
+     */
+    private function makeCandidates(array $size, array $factors, bool $hasSizes): array
+    {
+        $limit = max(1, $this->maxScale($size));
+
+        return collect($factors)
+            ->map(function ($factor) use ($size, $limit, $hasSizes) {
+                $factor = min($factor, $limit);
+                $width = (int) round($size['width'] * $factor);
+
+                return [
+                    'width' => $width,
+                    'height' => (int) round($size['height'] * $factor),
+                    'descriptor' => $hasSizes ? "{$width}w" : round($factor, 2) . 'x',
+                ];
+            })
+            ->all();
+    }
+
+    /**
+     * How often a size fits into the original image before it would be enlarged.
+     * Below 1 the original is too small. Fit modes that fill a canvas have no limit.
+     */
+    private function maxScale(array $size): float
+    {
+        $originalWidth = $this->getAsset()->width();
+        $originalHeight = $this->getAsset()->height();
+
+        if (! $originalWidth || ! $originalHeight) {
+            return INF;
         }
 
-        // remove duplicate descriptors
-        // (e. g. "300,600" with multipliers 1 and 2 both produce a 600w source)
-        return collect($sources)
-            ->unique(fn ($entry) => substr($entry, strrpos($entry, ' ') + 1))
-            ->implode(',');
+        $scales = [$originalWidth / $size['width'], $originalHeight / $size['height']];
+        $fit = $this->glideParams['fit'] ?? config('picturesque.default_glide_fit');
+
+        return match (true) {
+            str_starts_with($fit, 'crop'), $fit === 'cover' => min($scales) / $this->focalZoom($fit),
+            in_array($fit, ['contain', 'max']) => max($scales),
+            default => INF,
+        };
+    }
+
+    /**
+     * The zoom of the focal point (`x-y-zoom`) crops even further into the original.
+     */
+    private function focalZoom(string $fit): float
+    {
+        $focus = $fit === 'crop_focal' ? (string) $this->getAsset()->get('focus') : $fit;
+
+        return preg_match('/\d+-\d+-([\d.]+)$/', $focus, $match) ? max(1, (float) $match[1]) : 1;
     }
 
     /**
@@ -594,6 +606,25 @@ class Picturesque
         }
 
         return $result;
+    }
+
+    /**
+     * Parses a size param and shrinks every size that is larger than the original image.
+     */
+    private function sourceData(string $params): array
+    {
+        $data = $this->parseParam($params);
+
+        $data['srcset'] = array_map(function ($size) {
+            $scale = min(1, $this->maxScale($size));
+
+            return [
+                'width' => $size['width'] * $scale,
+                'height' => $size['height'] * $scale,
+            ];
+        }, $data['srcset']);
+
+        return $data;
     }
 
     /**
@@ -691,8 +722,31 @@ class Picturesque
         );
     }
 
-    private function smallestSrc(): int
+    /**
+     * The size of the `img` element's own image, which only browsers without support for the sources load.
+     */
+    private function fallbackSize(): array
     {
-        return config('picturesque.min_width');
+        $width = config('picturesque.min_width');
+
+        if (! $this->breakpoints->has('default')) {
+            return ['width' => min($width, $this->getAsset()->width() ?: $width)];
+        }
+
+        $size = $this->sourceData($this->breakpoints->get('default'))['srcset'][0];
+        $scale = min($width / $size['width'], max(1, $this->maxScale($size)));
+
+        return [
+            'width' => (int) round($size['width'] * $scale),
+            'height' => (int) round($size['height'] * $scale),
+        ];
+    }
+
+    /**
+     * Escapes an attribute value. Entities that are already there stay as they are.
+     */
+    private function escape(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES, 'UTF-8', false);
     }
 }

@@ -354,7 +354,10 @@ it('supports comma-separated widths in breakpoints', function () {
         ->toContain("sizes='80vw'")
         ->toContain('300w')
         ->toContain('1200w')
-        ->toContain('2400w');
+        // the original is 1600px wide, so nothing larger is offered
+        ->toContain('1600w')
+        ->not->toContain('1800w')
+        ->not->toContain('2400w');
 });
 
 it('throws when comma-separated widths are used without sizes', function () {

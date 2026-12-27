@@ -38,6 +38,7 @@ abstract class TestCase extends OrchestraTestCase
     protected static array $fixtures = [
         'landscape' => [1600, 900],
         'square' => [800, 800],
+        'small' => [624, 390],
     ];
 
     protected function setUp(): void
