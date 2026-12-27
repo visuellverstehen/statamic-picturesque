@@ -500,7 +500,11 @@ class Picturesque
         }
 
         $hasSizes = (bool) $sourceData['sizes'];
-        $factors = config($hasSizes ? 'picturesque.size_multipliers' : 'picturesque.dpr');
+        $factors = match (true) {
+            $sourceData['auto'] => [1],
+            $hasSizes => config('picturesque.size_multipliers'),
+            default => config('picturesque.dpr'),
+        };
 
         return collect($sourceData['srcset'])
             ->flatMap(fn ($source) => $this->makeCandidates($source, $factors, $hasSizes))
@@ -613,7 +617,13 @@ class Picturesque
      */
     private function sourceData(string $params): array
     {
-        $data = $this->parseParam($params);
+        $isAuto = preg_match('/^\s*auto\s*(?::\s*(\d+)\s*)?(?=\||$)/', $params, $match) === 1;
+
+        if ($isAuto) {
+            $params = $this->autoWidths((int) ($match[1] ?? 0)) . substr($params, strlen($match[0]));
+        }
+
+        $data = $this->parseParam($params) + ['auto' => $isAuto];
 
         $data['srcset'] = array_map(function ($size) {
             $scale = min(1, $this->maxScale($size));
@@ -625,6 +635,18 @@ class Picturesque
         }, $data['srcset']);
 
         return $data;
+    }
+
+    /**
+     * The configured widths up to an optional maximum. The largest one comes first, because it is
+     * the size of the image without any CSS.
+     */
+    private function autoWidths(int $max): string
+    {
+        return collect(config('picturesque.auto_widths'))
+            ->when($max, fn ($widths) => $widths->filter(fn ($width) => $width < $max)->push($max))
+            ->sortDesc()
+            ->implode(',');
     }
 
     /**

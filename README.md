@@ -156,6 +156,33 @@ Please note:
 - The first value is used for the `width` and `height` attributes of the generated elements.
 - This works for breakpoint attributes as well: `{{ picture:img default="300,600 | auto | 100vw" md="600,1200 | auto | 80vw" }}`
 
+#### Automatic widths
+
+Use `auto` as the width and Picturesque creates sources for all common widths up to the size of the original:  
+`{{ picture:img size="auto | 16:9 | (min-width: 768px) 480px, 100vw" }}`
+
+The browser picks the smallest one that fits. An original that is 1100px wide results in:
+
+```HTML
+<picture>
+    <source type="image/webp" srcset="
+        [img-url]?fm=webp&amp;fit=crop&amp;w=1100&amp;h=619&amp;s=[…] 1100w,
+        [img-url]?fm=webp&amp;fit=crop&amp;w=960&amp;h=540&amp;s=[…] 960w,
+        [img-url]?fm=webp&amp;fit=crop&amp;w=800&amp;h=450&amp;s=[…] 800w,
+        [img-url]?fm=webp&amp;fit=crop&amp;w=640&amp;h=360&amp;s=[…] 640w,
+        [img-url]?fm=webp&amp;fit=crop&amp;w=480&amp;h=270&amp;s=[…] 480w,
+        [img-url]?fm=webp&amp;fit=crop&amp;w=320&amp;h=180&amp;s=[…] 320w
+    " sizes="(min-width: 768px) 480px, 100vw" width="1100" height="619">
+    <img src="[img-url]?w=300&amp;h=169&amp;fit=crop&amp;s=[…]" loading="lazy" width="1100" height="619">
+</picture>
+```
+
+- Add a maximum if the image is never shown larger: `auto:1320 | 16:9 | 660px`. For sharp images on high-density screens use twice the displayed width.
+- `auto` **requires a `sizes` value**, just like several widths do.
+- The widths come from `auto_widths` in the config. The `size_multipliers` are not applied to them.
+- The `width` and `height` attributes use the largest source, so limit the displayed size with CSS (e. g. `max-width: 100%; height: auto`).
+- It works in breakpoints as well: `{{ picture:img default="auto | 1:1 | 100vw" md="auto | 16:9 | 50vw" }}`
+
 #### Small originals
 
 Picturesque never enlarges an image, because that only adds file size. Sources stop at the size of the original (or of the crop):
